@@ -182,25 +182,16 @@ pseudo-diequatorial 配座 (d_CC ~4.5 Å) も反応物に入れるため。OPES 
 3. **F(s)**: path CV (Branduardi 2007) s = 経路に沿った長さ, z = 経路からのずれ。FES を経路の周りの管 (z < `tube_z`) に
    射影した F(s) = −kT ln Σ exp(−F/kT) と, 経路の点での FES の値。ΔG‡ = F(TS) − F(R の極小)。
    比較用に, 経路によらない「FES の格子上で R と P を結ぶ最も低い鞍点」からの ΔG‡ も出す (`saddle_dG_barrier_kcal`)。
-4. **(オプション) 経路 US**: s に調和バイアス (`path_k`), z に上限の壁 (`path_zmax`) をかけた窓を s = 0 … L に `path_ds` 間隔で
-   並べ, OPES 中に取っておいた全原子の座標 (`path_seeds.npz`) から始めて WHAM。s, z は CV 空間の格子に numpy で計算した
-   スプラインの表 (経路から離れた構造でも力が消えない)。`path_us.py` は同じ設定で系を作り直し, 原子の並びが同じことを
-   確かめてから座標を使う。
-   計算量は精度より抑える設定 (窓 1 + 5 ps)。さらに
-   - 窓の平均が生成物の basin に入り, しかも下り坂の平均力 k(<s> − 中心) が `path_end_force` (12 kJ/mol/Å) 未満
-     (= 谷の底) の窓が `path_end_windows` (2) 続いたら, 残り (谷の底より奥) を飛ばす。
-   - 窓を並べ終えたあと, 隣の窓とサンプルが重ならない区間 (TS 付近で窓が坂を落ちたとき) にだけ, k × `path_fill_k` (3)
-     の窓を最大 `path_fill_max` (6) 個足す (出力は `path_fill.xtc` / `path_fill_md.csv`, 窓の番号は続き)。
-   - それでも重ならない区間が残れば `summary.json` の `gaps_s` と `note` に書く (その両側の相対的な高さは決まらない)。
-   - 始める前に経路を検査し, |ds/dx| が `path_max_grad` を超える経路 (輪・折り返し) では始めない。`path_us.py` は
-     古い版で作った経路なら OPES の結果から作り直し, 保存した全原子の座標を CV の値で新しい経路の点に割り当て直す。
-   - **壊れた窓**: `win_check_ps` (0.15 ps) ごとに ML 領域を調べ, 結合相手をすべて失った原子 (H が飛び去る, H2 ができる;
-     H–H 以外で共有結合半径の和の 1.6 倍) や 0.5 Å より近い 2 原子, NaN, OpenMM の例外があれば, 窓の開始状態から
-     時間刻み 1/2 でやり直す (`win_retries` 回)。それでもだめなら窓を捨てて (`path_failed.json`) 次の窓へ,
-     `win_max_failed` (2) 窓続けて捨てたらそこで終えて, それまでの窓で WHAM する (`summary.json` の `failed_windows`)。
-     やり直した窓は壊れた試行もトラジェクトリに残る。2026-12-13 の水の ML 領域のトラジェクトリでは, 完全に分解する
-     1.8 ps 前 (H92 が C9 から 1.78 Å) で検出し, OPES と経路 US の約 6 万フレームでは誤検出なし。`run_cm.py` の US も同じ。
-   2026-12-13 の酵素の経路なら 38 窓 × 12 ps (456 ps) が 28 + 5 窓 × 6 ps (約 200 ps) になる (底の s 2.7 で止まる)。
+4. **(オプション) 経路 US**: 経路に沿って窓を `path_ds` 間隔で並べ (s に調和バイアス `path_k`, z に上限の壁 `path_zmax`),
+   OPES 中に保存した全原子の座標 (`path_seeds.npz`) から始めて WHAM。窓は短く (1 + 5 ps) 抑えている。
+   - **谷の底で打ち切り**: 窓の平均が P の basin に入り, 平均力 `k·(⟨s⟩ − 中心)` が `path_end_force` (12 kJ/mol/Å) 未満の窓が
+     `path_end_windows` (2) 続いたら, 残りの窓を飛ばす。
+   - **隙間埋め**: 並べ終えた後, 隣の窓とサンプルが重ならない区間 (TS 付近で窓が坂を落ちたとき) にだけ, `k × path_fill_k` (3) の窓を
+     最大 `path_fill_max` (6) 個足す。それでも残る区間は `summary.json` の `gaps_s` と `note` に記録する。
+   - **経路の検査**: |ds/dx| が `path_max_grad` を超える経路 (輪・折り返し) では始めない。
+   - **壊れた窓**: `win_check_ps` (0.15 ps) ごとに ML 領域を調べ (結合相手を全て失った原子, 0.5 Å 未満の 2 原子, NaN, OpenMM の例外),
+     検出したら時間刻み 1/2 で `win_retries` 回やり直す。だめなら窓を捨て (`path_failed.json`), `win_max_failed` (2) 窓続けて
+     捨てたらそこまでの窓で WHAM する。`run_cm.py` の US も同じ。
 
 **注意**: 既定では生成物に入ったら止める (`stop_at = "P"`)。Claisen 転位は発エルゴン的で逆反応が起きにくく,
 往復させるには長い計算が要るため。このとき FES は R 側と TS 付近はよく, P 側は浅くしか見ていない
@@ -218,7 +209,7 @@ UMA だけ使う)。何度でもやり直せる。
   履歴が大きければ別の極小に落ちている)。`--pe-relax cluster` は link H とその相手の原子だけ固定,
   `substrate` は基質だけを動かす (ポケットと水は開始構造に固定)
 - `--pe-method snapshots`: 経路の管に入る OPES のスナップショットの UMA のエネルギーを, 進度のビンごとに OPES の
-  バイアスで再重み付けして平均 (熱平均 <E>(s); 最小化しない)
+  バイアスで再重み付けして平均 (熱平均 ⟨E⟩(s); 最小化しない)
 - 図: 横軸 = 反応の進度 (経路の弧長 s / L; 0 = R, 1 = P), 上 = ΔE (R, TS, 中間体, P に印), 中 = CV, 下 = 各状態の
   基質の構造式 (RDKit)。切れかけ・できかけの結合 (`--pe-partial`, 既定 1.75–2.6 Å) は点線, TS の 2 つのアリル断片の
   結合は実線 + 破線
@@ -251,7 +242,7 @@ uv run python cm/media.py results/cm_explore --pymol pymol        # PyMOL の高
 **umbrella sampling** (`path_us_*.png` は経路 US, `us_us_*.png` は `run_cm.py` の ξ)
 
 - `*_overview`: 窓ごとのヒストグラム (重ならない区間を赤で), 隣の窓との重なり (OVL), PMF (WHAM, ブロック
-  ブートストラップの 68% 帯, umbrella integration, OPES の F(s)), 窓ごとの平均力 −k(<s> − 中心)
+  ブートストラップの 68% 帯, umbrella integration, OPES の F(s)), 窓ごとの平均力 −k(⟨s⟩ − 中心)
 - `*_overlap`: 窓どうしの重なりの行列, `*_timeseries`: 窓を実行順につないだ s(t) と経路からのずれ z
 - `*_convergence`: 各窓の前から 25/50/75/100 % と後ろ半分だけで WHAM した PMF と ΔG‡・ΔG
 - `*_cvs` (経路 US): CV 空間の窓のサンプル, s に沿った CV (切れる / できる結合の長さ), z
