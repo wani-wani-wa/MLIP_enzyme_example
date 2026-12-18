@@ -1,0 +1,75 @@
+[project]
+name = "cm-mlmm-fires"
+version = "0.1.0"
+description = "コリスミ酸ムターゼの Claisen 転位: UMA (Nitro) + OpenMM の ML/MM MD, ポケットの側鎖と水を ML 領域に入れて FIRES で水を保持"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  # --- MLIP 本体 -------------------------------------------------------------
+  # 2.24 以降で UMA Nitro (uma-s-1p2p1 の高速推論) がデフォルトになった
+  "fairchem-core==2.26.0",
+  # fairchem-core 2.26 は torch~=2.13.0 を要求するが, torch 2.13 には cu128 ビルドが無い。
+  # cu129 ビルドは CUDA 12 マイナーバージョン互換により CUDA 12.8 ドライバ (R570) で動く。
+  "torch==2.13.0",
+  # fairchem は cuda-python>=12.8 だけを要求するため, 放っておくと 13.x (R580+ ドライバ必須) が入る。
+  "cuda-python>=12.8,<13",
+  # PyPI の warp-lang は CUDA 13 ビルド (R580+ 必須)。CUDA 12 用ビルドを GitHub Releases から取る。
+  "warp-lang==1.20.0",
+  # --- MD エンジン: OpenMM (GPU) + openmm-ml (UMA を PythonForce で ML/MM 結合) ----
+  "openmm[cuda12]==8.6.1",
+  "openmmml==1.9",
+  # 基質の古典パラメータ: OpenFF (SMIRNOFF, Sage) + NAGL (AM1-BCC を近似する GNN 電荷; AmberTools 不要)
+  "openff-toolkit==0.19.1",
+  "openff-nagl>=0.6",
+  # PyPI の 0.15.1 は「依存の記載漏れ」で yank されている (本家の配布は conda-forge)。
+  # == で固定すれば yank 済みでも入る。漏れている lxml は下で明示する。
+  "openmmforcefields==0.15.1",
+  "lxml",
+  # --- 構造準備・解析 ---------------------------------------------------------
+  "ase>=3.26",
+  "rdkit>=2025.3",
+  "pdbfixer>=1.11",
+  "numpy",
+  "matplotlib",
+  "scipy",  # WHAM (L-BFGS)
+]
+
+[dependency-groups]
+dev = ["ruff"]
+# CV に沿った OPES / WT-MetaD (cm/explore_cm.py)。PLUMM は PyPI に無いので git の commit で固定し,
+# C++ 拡張 (plumm.native) をインストール時にビルドする (C++17 コンパイラが必要; cmake は PyPI から自動で入る)。
+# 不要 / ビルドできないときは uv sync --no-group enhanced (umbrella sampling の cm/run_cm.py は使える)
+enhanced = ["cvpack>=0.12", "plumm==1.0.0"]
+# 静電 embedding (configs/emle.toml): openmm-ml 1.9 の EMLE が使う emle-engine (MIT; torchani を引く)。
+# 既定では入れない: uv sync --group emle
+emle = ["emle-engine==2.2.1"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cm_mlmm"]
+
+[tool.uv]
+# RTX 5060 Ti マシン (Linux x86_64) 専用の lock にする
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+default-groups = ["dev", "enhanced"]
+
+[tool.uv.extra-build-dependencies]
+# PLUMM の C++ 拡張は OpenMM のヘッダー (pip の wheel の OpenMM.libs/include) に対してビルドする。
+# 実行時と同じ OpenMM をビルド環境にも入れる
+plumm = [{ requirement = "openmm", match-runtime = true }]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu129" }
+plumm = { git = "https://github.com/ensemblic-labs/plumm", rev = "b94d68258b7fba4b0c0e66d712110a0877953384" }
+warp-lang = { url = "https://github.com/NVIDIA/warp/releases/download/v1.20.0/warp_lang-1.20.0%2Bcu12-py3-none-manylinux_2_28_x86_64.whl" }
+
+[[tool.uv.index]]
+name = "pytorch-cu129"
+url = "https://download.pytorch.org/whl/cu129"
+explicit = true
+
+[tool.ruff]
+line-length = 120

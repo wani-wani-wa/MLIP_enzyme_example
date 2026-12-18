@@ -1,0 +1,23 @@
+# Forward-only 1D EMLE OPES. Kept separate from the initial exploratory run.
+[run]
+out = "results/emle_opes_1d_forward_20261216"
+workdir = "results/emle_opes_1d_forward_20261216/input_copy"
+
+[system]
+env = ["enzyme"]
+
+[cv]
+# q = d(C3-O7) - d(C1-C9): negative in R, positive in P.
+# q starts near -1.93 A. Lower wall at -2.1 A suppresses excursions back into R;
+# upper wall retains a finite product-side range.
+cv = ["q=combo:C3-O7*1,C1-C9*-1;lo=-4.0;hi=4.0;wall_lo=-2.1;wall_hi=3.5;wall_k=500"]
+basin = ["R=q:-2.1,-1.0", "P=q:1.0,3.5"]
+
+[explore]
+method = "opes"
+enh_ps = 1000.0
+stop_at = "none"
+barrier = 120.0
+
+["path us"]
+path_us = false

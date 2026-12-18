@@ -1,0 +1,11 @@
+# GPU・モデルなしで流れだけ確認する (化学的に無意味): CPU で数分
+#   uv run python cm/run_cm.py --config configs/cm_fires.toml --config configs/toy.toml
+[run]
+out = "results/toy"
+quick = true
+
+[calculator]
+backend = "toy"
+
+[md]
+platform = "CPU"

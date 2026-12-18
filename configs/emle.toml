@@ -1,0 +1,35 @@
+# EMLE (静電 embedding) 版: cm_explore.toml に重ねて使う (後に書いたファイルが優先)。
+#   uv sync --group emle      # emle-engine (+ torchani) を入れる。モデル emle-1.0 は初回に GitHub から取る
+#   uv run python cm/explore_cm.py --config configs/cm_explore.toml --config configs/emle.toml
+#   ... --set emle_method=nonpol                    # 分極なし (静的な電荷だけ) と比べる
+#   ... --set embedding=mechanical                  # 同じ ML 領域で mechanical embedding (embedding の効果だけを見る)
+#
+#   ... --set n_waters=6                            # FIRES の水 6 個も ML に入れる (cm_explore.toml と同じ)
+#
+# openmm-ml 1.9 の EMLE は ML–MM 境界の共有結合 (link-atom) に対応していないので,
+# ML 領域は基質だけにする (既定では FIRES の水も入れない: 下の n_waters の説明)。酵素の電荷を持つ側鎖 (Arg7, Arg90, Glu78, Lys60 など) は MM 側に残り,
+# 基質との静電は EMLE (基質の電荷を構造から予測し, MM の電荷で分極させる) で入る。
+# ML 領域の電荷は基質の -2 (EMLE は整数電荷が必要。全電荷 0 には合わせない)。
+# ML–MM の静電は MM と同じカットオフ (1.0 nm, 0.8 nm から切り替え) の内側だけで, PME の長距離部分は入らない。
+# EMLE は MM 原子を最小像で探すので, 箱の幅の半分が カットオフ + ML 領域の半径 (~1.7 nm) より狭いと取りこぼして
+# エネルギーが飛ぶ。水中の箱は水の厚さ 1.5 nm では足りない (半幅 ~1.1 nm) ので 2.5 nm にする (~8,500 原子)。
+
+[run]
+out = "results/cm_explore_emle"
+
+[system]
+water_padding = 2.5
+
+["ml region"]
+embedding = "emle"
+emle_method = "electrostatic"
+# 水を ML に入れない (FIRES も使わない)。EMLE は「ML の溶質 + MM の水」で学習・検証されている。ML の水を入れると,
+# ML の水と MM の水の境界が EMLE の電荷 + TIP3P の LJ (水の H は LJ 0) の組み合わせになり, ML 領域の半径も
+# 大きくなる (箱を大きくする必要, EMLE の計算量)。mechanical と embedding の効果だけを比べるときは,
+# 同じ ML 領域 (基質だけ) で --set embedding=mechanical と比べる
+n_waters = 0
+# 側鎖を ML に入れない
+pocket_cutoff = 0.0
+neutral_cutoff = 0.0
+charge_extend = 0.0
+no_neutral = true

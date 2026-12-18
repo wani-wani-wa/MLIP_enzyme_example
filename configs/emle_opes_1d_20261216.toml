@@ -1,0 +1,21 @@
+# Supplement cm_explore.toml and emle.toml; keep all outputs isolated.
+[run]
+out = "results/emle_opes_1d_20261216"
+workdir = "results/emle_opes_1d_20261216/input_copy"
+
+[system]
+env = ["enzyme"]
+
+[cv]
+# `xi` is reserved for the reactant-preparation restraint.
+cv = ["q=combo:C3-O7*1,C1-C9*-1;lo=-4.0;hi=4.0;wall_lo=-3.5;wall_hi=3.5"]
+basin = ["R=q:-3.5,-1.0", "P=q:1.0,3.5"]
+
+[explore]
+method = "opes"
+enh_ps = 1000.0
+stop_at = "none"
+barrier = 120.0
+
+["path us"]
+path_us = false

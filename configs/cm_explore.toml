@@ -1,0 +1,71 @@
+# コリスミ酸ムターゼ: 系は cm_fires.toml と同じ (基質 + 全電荷 0 のポケット + FIRES の水 6 個を UMA)。
+# d(C3-O7), d(C1-C9) の 2 次元に OPES をかけて反応経路を決め, 経路に沿った自由エネルギーを出す。
+#   uv run python cm/explore_cm.py --config configs/cm_explore.toml
+#   uv run python cm/explore_cm.py --config configs/cm_explore.toml --path-us     # 続けて経路に沿った US + WHAM
+#   uv run python cm/path_us.py --config results/cm_explore/config_used.toml      # 経路 US を後から別に
+
+[run]
+out = "results/cm_explore"
+
+[system]
+env = ["enzyme", "water"]
+
+["ml region"]
+pocket_cutoff = 3.0
+neutral_cutoff = 2.5
+n_waters = 6
+max_ml_atoms = 200
+
+[fires]
+fires_k = 100.0
+
+[md]
+dt = 1.5
+hmr = 3.0
+
+[cv]
+# 名前=種類:原子[;キー=値]  (原子は基質の原子名か 鎖:残基番号:原子名; 書式は src/cm_mlmm/enhanced.py)
+cv = [
+  "d_CO=distance:C3,O7;lo=1.0;hi=4.5;wall_hi=4.0",   # 切れる結合
+  # できる結合。壁 3.7 Å は反応できる形 (near-attack conformation) の目安: 反応と関係の薄い広い配座
+  # (水中の diequatorial は ~4.5 Å) を OPES が埋めに行かないようにする。壁は OPES の間だけで, 経路 US には無い
+  "d_CC=distance:C1,C9;lo=1.0;hi=5.5;wall_hi=3.7",
+]
+basin = ["R=d_CO:1.0,1.8;d_CC:2.4,5.5", "P=d_CO:2.4,4.5;d_CC:1.0,1.8"]
+
+[explore]
+method = "opes"          # opes / metad
+enh_ps = 1000.0          # 最長 (ps)。生成物に入って hold_ps 続いたら止める
+stop_at = "P"            # "none" で最後まで (往復させて FES を収束させたいとき)
+hold_ps = 2.0
+pace = 500
+barrier = 120.0          # kJ/mol (≈ 29 kcal/mol; 実験の水中 24.5 kcal/mol より少し大きく)
+colvar_every = 50        # 反応した軌跡の解像度
+
+[restart]
+checkpoint_ps = 5.0      # OPES のチェックポイントの間隔 (ps)
+retries = 3              # GPU のエラーで落ちたら新しいプロセスで --resume して続ける回数 (0 でしない)
+retry_wait = 30.0        # s
+
+[path]
+path_method = "string"   # string = FES 上の最小自由エネルギー経路 / reactive = 反応した軌跡そのもの
+path_spacing = 0.1       # Å
+tube_z = 0.05            # Å^2
+
+["path us"]
+path_us = false          # true で OPES に続けて経路に沿った US + WHAM
+path_k = 700.0
+path_ds = 0.1
+path_zmax = 0.1
+path_end_windows = 2     # 生成物の basin の底 (下り坂の平均力 < path_end_force) の窓が 2 つ続いたら残り (谷の奥) を飛ばす
+path_end_force = 12.0    # kJ/mol/Å
+path_fill_k = 3.0        # 隣の窓とサンプルが重ならない区間 (TS 付近で落ちたとき) に k × 3 の窓を足す
+path_fill_max = 6
+path_max_grad = 10.0     # 経路の周りの管の中の |ds/dx| の上限 (経路の輪・折り返しの検出; 超える経路では経路 US を始めない)
+
+[umbrella]
+win_equil_ps = 1.0       # 経路 US の各窓 (精度より計算量を抑える設定; 窓 6 ps)
+prod_ps = 5.0
+win_check_ps = 0.15      # 窓の途中で ML 領域が壊れていないか調べる間隔
+win_retries = 2          # 壊れた窓を開始状態から dt 1/2 でやり直す回数 (だめなら窓を捨てる)
+win_max_failed = 2       # 続けて捨てた窓がこの数になったら US をそこで終える
